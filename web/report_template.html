@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>30 分钟事件合约 · 回测报告</title>
+<style>
+:root{
+  --bg:#F6F6F4; --card:#FFFFFF; --line:rgba(0,0,0,.09);
+  --tx:#191917; --mut:#6B6B68; --dim:#9A9A95;
+  --pos:#C0392B; --neg:#1E8449; --acc:#185FA5;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);
+  font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:20px;font-weight:500;margin:0 0 6px}
+h3{font-size:14px;font-weight:500;margin:0 0 4px}
+.sub{font-size:13px;color:var(--mut);margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+.chip{font-size:12px;color:var(--mut);background:#fff;border:.5px solid var(--line);
+  border-radius:999px;padding:4px 10px;font-variant-numeric:tabular-nums}
+.chip b{color:var(--tx);font-weight:500}
+.card{background:var(--card);border:.5px solid var(--line);border-radius:12px;
+  padding:16px 18px;margin-top:14px}
+.card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.hint{font-size:12px;color:var(--dim);margin:2px 0 0}
+.tabs{display:flex;gap:6px;margin-top:18px;flex-wrap:wrap}
+.tab{font:inherit;font-size:13px;padding:6px 14px;border-radius:8px;cursor:pointer;
+  border:.5px solid var(--line);background:#fff;color:var(--mut)}
+.tab.on{background:var(--tx);border-color:var(--tx);color:#fff}
+.toggle{display:flex;gap:4px;background:#F0F0EC;border-radius:8px;padding:3px}
+.toggle button{font:inherit;font-size:12px;padding:4px 12px;border:0;border-radius:6px;
+  background:transparent;color:var(--mut);cursor:pointer}
+.toggle button.on{background:#fff;color:var(--tx);box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px}
+.kpi{background:#fff;border:.5px solid var(--line);border-radius:10px;padding:12px 14px}
+.kpi .l{font-size:12px;color:var(--mut);margin:0}
+.kpi .v{font-size:22px;font-weight:500;margin:2px 0 0;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.kpi .s{font-size:11px;color:var(--dim);margin:2px 0 0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:860px){.grid2{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:7px 6px;border-bottom:.5px solid var(--line);white-space:nowrap}
+th{color:var(--mut);font-weight:400;font-size:11.5px;border-bottom:.5px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+tr.hl td{background:#F3F7FB}
+.pos{color:var(--pos)}
+.neg{color:var(--neg)}
+.note{font-size:12px;color:var(--mut);background:#FBFAF6;border-left:2px solid #D9C9A8;
+  padding:10px 14px;border-radius:0 8px 8px 0;margin-top:14px}
+.warn{background:#FDF4F1;border-left-color:#D9A08E}
+footer{margin-top:26px;font-size:12px;color:var(--dim);line-height:1.7}
+.cv{position:relative;width:100%;height:300px;margin-top:10px}
+.cv.sm{height:260px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>30 分钟事件合约 · 样本外回测报告</h1>
+    <p class="sub" id="sub">加载中…</p>
+    <div class="chips" id="chips"></div>
+  </header>
+
+  <div class="tabs" id="tabs"></div>
+  <div class="kpis" id="kpis"></div>
+
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h3>资金曲线（单位本金 = 1，赢 +0.8，输 −1）</h3>
+        <p class="hint">只在置信度达门槛时下注；曲线为累计盈亏，周频取点。</p>
+      </div>
+      <div class="toggle" id="mode">
+        <button data-mode="both" class="on">双向（按模型方向）</button>
+        <button data-mode="long">只做涨</button>
+      </div>
+    </div>
+    <div class="cv"><canvas id="eq"></canvas></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h3>分位单调性</h3>
+      <p class="hint">按预测概率分十桶，看每桶实际胜率。单调 = 模型真在排序。</p>
+      <div class="cv sm"><canvas id="dec"></canvas></div>
+    </div>
+    <div class="card">
+      <h3>阈值扫描</h3>
+      <p class="hint">不同置信门槛下的表现，高亮行为当前参考档位。</p>
+      <div style="overflow:auto;max-height:268px" id="tbl"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h3>先搜后验：在历史里搜出的胜率，到了未来还剩多少</h3>
+        <p class="hint" id="abhint">每条点 = 一条规则；横轴是它在 A 段搜出来的胜率，纵轴是它在没参与搜索的 B 段的表现。</p>
+      </div>
+    </div>
+    <div class="cv"><canvas id="ab"></canvas></div>
+    <div class="note" id="abnote"></div>
+  </div>
+
+  <div class="card">
+    <h3>跨币种复现</h3>
+    <p class="hint">同一组规则（在 BTC 上搜出）放到 ETH / SOL，这两个币从未参与规则搜索。</p>
+    <div class="cv"><canvas id="cross"></canvas></div>
+    <div class="note warn">
+      同一套逻辑若只在 BTC 上有效、在 SOL 上反向，说明它是样本内的偶然结构，不是市场机制。
+    </div>
+  </div>
+
+  <footer>
+    数据：币安官方归档 1 分钟 K 线，2023-11 → 2026-10，按整点半点对齐做不重叠取样。<br>
+    验证：walk-forward，训练 180 天 / 测试 30 天，窗口不重叠，训练集绝不混入测试集；平局样本已剔除。<br>
+    本页是历史回测，不构成任何收益预期。颜色约定：<span class="pos">红为盈</span>、<span class="neg">绿为亏</span>。
+  </footer>
+</div>
+
+<!--__LIBS__-->
+<script>
+const D = /*__DATA__*/null;
+const MARGINS = ["0.00","0.02","0.04","0.06","0.08","0.10","0.12"];
+const SHOW = ["0.00","0.04","0.06","0.08","0.10","0.12"];
+const COLORS = {"0.00":"#B4B2A9","0.04":"#9CC3E8","0.06":"#6FA8DC","0.08":"#378ADD","0.10":"#185FA5","0.12":"#0C447C"};
+const chartRefs = {};
+let cur = D.symbols[0], mode = "both", hiMargin = "0.10";
+
+const pct = v => (v*100).toFixed(2) + "%";
+const num = v => v.toLocaleString("en-US");
+const money = v => (v>=0?"+":"") + v.toFixed(1);
+
+function kpi(label, value, sub, cls){
+  return `<div class="kpi"><p class="l">${label}</p>
+    <p class="v ${cls||""}">${value}</p>
+    <p class="s">${sub||""}</p></div>`;
+}
+
+function renderTabs(){
+  document.getElementById("tabs").innerHTML = D.symbols.map(s =>
+    `<button class="tab ${s===cur?"on":""}" data-sym="${s}">${s.replace("USDT","")}</button>`
+  ).join("");
+  document.querySelectorAll(".tab").forEach(b =>
+    b.onclick = () => { cur = b.dataset.sym; renderAll(); });
+}
+
+function renderKpis(){
+  const d = D.data[cur];
+  const t = d[mode][hiMargin];
+  const be = D.meta.breakeven;
+  document.getElementById("kpis").innerHTML = [
+    kpi("样本外记录", num(d.n), `${d.start} → ${d.end}`),
+    kpi("样本外 AUC", d.auc.toFixed(4), "0.5 = 无信息"),
+    kpi(`胜率（门槛 ${hiMargin}）`, t.n ? pct(t.win) : "—",
+        t.n ? `${num(t.n)} 笔 · ${t.per_month.toFixed(1)} 笔/月` : "无样本",
+        t.n ? (t.win>be?"pos":"neg") : ""),
+    kpi("保本线", pct(be), `赔付 ${D.meta.payout.toFixed(2)}`),
+    kpi("总盈亏", t.n ? money(t.pnl) : "—", "单位本金，未计摩擦",
+        t.n ? (t.pnl>0?"pos":"neg") : ""),
+    kpi("最大回撤", t.n ? money(-t.dd) : "—", "同一口径", "neg"),
+  ].join("");
+  document.getElementById("chips").innerHTML = [
+    `周期 <b>${D.meta.horizon} 分钟</b>`,
+    `模型 <b>${D.meta.model.toUpperCase()}</b>`,
+    `赔付 <b>${D.meta.payout.toFixed(2)}</b>`,
+    `保本线 <b>${pct(D.meta.breakeven)}</b>`,
+    `生成于 <b>${D.meta.generated}</b>`,
+  ].map(x => `<span class="chip">${x}</span>`).join("");
+  document.getElementById("sub").textContent =
+    `${cur} · 三年样本外 ${num(d.n)} 个不重叠窗口 · 基线（上涨占比）${pct(d.base)}`;
+}
+
+function mk(id, cfg){
+  if (chartRefs[id]) chartRefs[id].destroy();
+  chartRefs[id] = new Chart(document.getElementById(id), cfg);
+}
+
+function renderEquity(){
+  const d = D.data[cur];
+  const series = SHOW.map(m => {
+    const t = d[mode][m];
+    return { label: "门槛 " + m, data: t.n ? t.equity.map(p => ({x:p[0], y:p[1]})) : [],
+             borderColor: COLORS[m], borderWidth: m===hiMargin?2.2:1.4,
+             pointRadius: 0, tension: .15, fill: false };
+  });
+  mk("eq", {
+    type: "line",
+    data: { datasets: series },
+    options: {
+      responsive: true, maintainAspectRatio: false, interaction: {mode:"index", intersect:false},
+      plugins: {
+        legend: { display:true, position:"bottom", labels:{boxWidth:10, boxHeight:10, usePointStyle:true, color:"#6B6B68", font:{size:11}} },
+        tooltip: { callbacks: { label: c => c.dataset.label + "：" + c.parsed.y.toFixed(1) } }
+      },
+      scales: {
+        x: { type:"time", time:{unit:"quarter", tooltipFormat:"yyyy-MM-dd"},
+             ticks:{color:"#9A9A95", font:{size:10}, maxRotation:0, autoSkip:true, maxTicksLimit:7},
+             grid:{display:false} },
+        y: { ticks:{color:"#9A9A95", font:{size:10}}, grid:{color:"rgba(0,0,0,.05)"},
+             title:{display:true, text:"累计盈亏（本金单位）", color:"#9A9A95", font:{size:10}} }
+      }
+    }
+  });
+}
+
+function renderDeciles(){
+  const d = D.data[cur], be = D.meta.breakeven*100;
+  mk("dec", {
+    type: "bar",
+    data: {
+      labels: d.deciles.map(x => "桶" + x.b),
+      datasets: [
+        { label:"实际胜率", data:d.deciles.map(x => +(x.win*100).toFixed(2)),
+          backgroundColor: d.deciles.map(x => x.win>=D.meta.breakeven ? "#378ADD" : "#B5D4F4"),
+          borderRadius:3, barPercentage:.82 },
+        { type:"line", label:"保本线", data:d.deciles.map(()=>be), borderColor:"#C0392B",
+          borderWidth:1.2, borderDash:[5,4], pointRadius:0, fill:false }
+      ]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false},
+        tooltip:{callbacks:{label:c=>c.dataset.label+"："+c.parsed.y.toFixed(2)+"%"}} },
+      scales:{
+        x:{ ticks:{color:"#9A9A95", font:{size:10}, autoSkip:false, maxRotation:0}, grid:{display:false} },
+        y:{ min:44, max:60, ticks:{color:"#9A9A95", font:{size:10}, callback:v=>v+"%"}, grid:{color:"rgba(0,0,0,.05)"} }
+      }
+    }
+  });
+}
+
+function renderTable(){
+  const d = D.data[cur], be = D.meta.breakeven;
+  const rows = MARGINS.map(m => {
+    const t = d[mode][m];
+    const cls = m===hiMargin ? ' class="hl"' : "";
+    if (!t.n) return `<tr${cls}><td>${m}</td><td colspan="8" style="color:#9A9A95">无样本</td></tr>`;
+    const ci = `[${(t.lo*100).toFixed(1)}, ${(t.hi*100).toFixed(1)}]`;
+    return `<tr${cls}><td>${m}</td><td>${num(t.n)}</td>
+      <td class="${t.win>be?'pos':'neg'}">${pct(t.win)}</td>
+      <td>${ci}</td><td>${(t.ev*100>=0?"+":"")+(t.ev*100).toFixed(1)}%</td>
+      <td class="${t.pnl>0?'pos':'neg'}">${money(t.pnl)}</td>
+      <td>${(-t.dd).toFixed(1)}</td><td>${t.per_month.toFixed(1)}</td>
+      <td>${t.pval.toFixed(3)}</td></tr>`;
+  }).join("");
+  document.getElementById("tbl").innerHTML =
+    `<table><thead><tr><th>门槛</th><th>笔数</th><th>胜率</th><th>95%CI</th>
+     <th>EV/笔</th><th>总盈亏</th><th>回撤</th><th>笔/月</th><th>p值</th></tr></thead>
+     <tbody>${rows}</tbody></table>`;
+}
+
+function renderAB(){
+  const ab = D.data[cur].ab, be = D.meta.breakeven*100;
+  if (!ab) return;
+  document.getElementById("abhint").textContent =
+    `每条点 = 一条规则；A 段 ${ab.a_range[0]} → ${ab.a_range[1]}（${num(ab.n_rules)} 条规则），B 段 ${ab.b_range[0]} → ${ab.b_range[1]} 完全没参与搜索。`;
+  const pts = ab.points.map(p => ({x:p[0], y:p[1], n:p[2], label:p[3]}));
+  const xs = pts.map(p=>p.x), ys = pts.map(p=>p.y);
+  const lo = Math.floor(Math.min(...xs, ...ys) - 2), hi = Math.ceil(Math.max(...xs, ...ys) + 2);
+
+  mk("ab", {
+    type: "scatter",
+    data: { datasets: [
+      { label:"规则", data:pts, backgroundColor:"rgba(55,138,221,.45)",
+        pointRadius:2.6, pointHoverRadius:5 },
+      { type:"line", label:"B = A（完全复现）", data:[{x:lo,y:lo},{x:hi,y:hi}],
+        borderColor:"#B4B2A9", borderWidth:1, borderDash:[4,4], pointRadius:0, fill:false },
+      { type:"line", label:"保本线", data:[{x:lo,y:be},{x:hi,y:be}],
+        borderColor:"#C0392B", borderWidth:1.2, borderDash:[5,4], pointRadius:0, fill:false },
+      { type:"line", label:"A 段 58%", data:[{x:58,y:lo},{x:58,y:hi}],
+        borderColor:"#D9C9A8", borderWidth:1, borderDash:[3,3], pointRadius:0, fill:false }
+    ]},
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      plugins:{
+        legend:{ position:"bottom", labels:{boxWidth:10, boxHeight:10, usePointStyle:true, color:"#6B6B68", font:{size:11}} },
+        tooltip:{ callbacks:{ label: c => c.raw.label ? `${c.raw.label}　A ${c.raw.x.toFixed(1)}% → B ${c.raw.y.toFixed(1)}%（${c.raw.n} 笔）` : `${c.dataset.label}` } }
+      },
+      scales:{
+        x:{ min:lo, max:hi, title:{display:true, text:"A 段搜出的胜率（%）", color:"#9A9A95", font:{size:11}},
+            ticks:{color:"#9A9A95", font:{size:10}}, grid:{color:"rgba(0,0,0,.04)"} },
+        y:{ min:lo, max:hi, title:{display:true, text:"B 段实际胜率（%）", color:"#9A9A95", font:{size:11}},
+            ticks:{color:"#9A9A95", font:{size:10}}, grid:{color:"rgba(0,0,0,.04)"} }
+      }
+    }
+  });
+
+  const surv = ab.band_n ? (ab.band_survive/ab.band_n*100).toFixed(1) : "—";
+  document.getElementById("abnote").innerHTML =
+    `A 段最优：<b>${pct(ab.best_a.win)}</b>（${ab.best_a.rule} @${ab.best_a.margin.toFixed(2)}，${num(ab.best_a.n)} 笔）
+     → B 段 <b>${pct(ab.best_a.b_win)}</b>。<br>
+     A 段落入 58–60% 的规则共 <b>${ab.band_n}</b> 条，其中 B 段仍 ≥58% 的只有
+     <b>${ab.band_survive} 条（${surv}%）</b>，B 段胜率中位数 ${ab.band_median ? pct(ab.band_median) : "—"}。<br>
+     置换检验（打乱标签 ${ab.null.trials} 次，搜同一空间）：噪声下最优规则中位数
+     <b>${pct(ab.null.median)}</b>、90 分位 ${pct(ab.null.p90)}、最高 ${pct(ab.null.max)}。
+     所以横轴上 58–60% 的点，本身并不比噪声强。`;
+  document.getElementById("abnote").className = "note warn";
+}
+
+function renderCross(){
+  const be = D.meta.breakeven*100;
+  const rows = D.cross;
+  const syms = D.symbols;
+  const pal = ["#378ADD","#1D9E75","#D85A30","#7F77DD"];
+  const ds = syms.map((s,i) => ({
+    label: s.replace("USDT",""),
+    data: rows.map(r => r.by[s] ? +(r.by[s].win*100).toFixed(2) : null),
+    backgroundColor: pal[i % pal.length], borderRadius:3, barPercentage:.82, categoryPercentage:.72
+  }));
+  ds.push({ type:"line", label:"保本线", data: rows.map(()=>be), borderColor:"#5F5E5A",
+            borderWidth:1.2, borderDash:[5,4], pointRadius:0, fill:false });
+
+  mk("cross", {
+    type:"bar",
+    data:{ labels: rows.map(r => r.name.replace(/^[SM]\d\s/,"")), datasets: ds },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ position:"bottom", labels:{boxWidth:10, boxHeight:10, usePointStyle:true, color:"#6B6B68", font:{size:11}} },
+        tooltip:{ callbacks:{ label: c => {
+          if (c.dataset.type === "line") return "保本线 " + be.toFixed(2) + "%";
+          const r = rows[c.dataIndex].by[D.symbols[c.datasetIndex]];
+          return `${c.dataset.label}：${c.parsed.y.toFixed(2)}%（${num(r.n)} 笔）`;
+        } } } },
+      scales:{
+        x:{ ticks:{color:"#9A9A95", font:{size:10.5}, autoSkip:false, maxRotation:0}, grid:{display:false} },
+        y:{ min:44, max:64, ticks:{color:"#9A9A95", font:{size:10}, callback:v=>v+"%"}, grid:{color:"rgba(0,0,0,.05)"} }
+      }
+    }
+  });
+}
+
+function renderAll(){
+  renderTabs(); renderKpis(); renderEquity(); renderDeciles();
+  renderTable(); renderAB(); renderCross();
+}
+
+document.querySelectorAll("#mode button").forEach(b => {
+  b.onclick = () => {
+    mode = b.dataset.mode;
+    document.querySelectorAll("#mode button").forEach(x => x.classList.toggle("on", x===b));
+    renderAll();
+  };
+});
+document.querySelectorAll("#tbl").forEach(el => {
+  el.addEventListener("click", e => {
+    const tr = e.target.closest("tr");
+    if (!tr || tr.rowIndex === 0) return;
+    const m = tr.cells[0].textContent.trim();
+    if (MARGINS.includes(m)) { hiMargin = m; renderAll(); }
+  });
+});
+
+renderAll();
+</script>
+</body>
+</html>

@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>30 分钟事件合约 · 多空双向验证</title>
+<style>
+:root{
+  --bg:#F6F6F4; --card:#FFFFFF; --line:rgba(0,0,0,.09);
+  --tx:#191917; --mut:#6B6B68; --dim:#9A9A95;
+  --pos:#C0392B; --neg:#1E8449; --acc:#185FA5;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);
+  font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:20px;font-weight:500;margin:0 0 6px}
+h3{font-size:14px;font-weight:500;margin:0 0 4px}
+.sub{font-size:13px;color:var(--mut);margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+.chip{font-size:12px;color:var(--mut);background:#fff;border:.5px solid var(--line);
+  border-radius:999px;padding:4px 10px;font-variant-numeric:tabular-nums}
+.chip b{color:var(--tx);font-weight:500}
+.card{background:var(--card);border:.5px solid var(--line);border-radius:12px;
+  padding:16px 18px;margin-top:14px}
+.card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.hint{font-size:12px;color:var(--dim);margin:2px 0 0}
+.tabs{display:flex;gap:6px;margin-top:18px;flex-wrap:wrap}
+.tab{font:inherit;font-size:13px;padding:6px 14px;border-radius:8px;cursor:pointer;
+  border:.5px solid var(--line);background:#fff;color:var(--mut)}
+.tab.on{background:var(--tx);border-color:var(--tx);color:#fff}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(142px,1fr));gap:10px;margin-top:14px}
+.kpi{background:#fff;border:.5px solid var(--line);border-radius:10px;padding:12px 14px}
+.kpi .l{font-size:12px;color:var(--mut);margin:0}
+.kpi .v{font-size:21px;font-weight:500;margin:2px 0 0;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.kpi .s{font-size:11px;color:var(--dim);margin:2px 0 0;font-variant-numeric:tabular-nums}
+.grid2{display:grid;grid-template-columns:1.55fr 1fr;gap:14px}
+@media(max-width:900px){.grid2{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:7px 6px;border-bottom:.5px solid var(--line);white-space:nowrap}
+th{color:var(--mut);font-weight:400;font-size:11.5px}
+th:first-child,td:first-child{text-align:left}
+th:nth-child(2),td:nth-child(2){text-align:left}
+tr.hl td{background:#F3F7FB}
+.pos{color:var(--pos)}.neg{color:var(--neg)}.dim{color:var(--dim)}
+.note{font-size:12px;color:var(--mut);background:#FBFAF6;border-left:2px solid #D9C9A8;
+  padding:10px 14px;border-radius:0 8px 8px 0;margin-top:14px;line-height:1.75}
+.note b{color:var(--tx);font-weight:500}
+.note.warn{background:#FDF4F1;border-left-color:#D9A08E}
+.note.ok{background:#F1F7F2;border-left-color:#9CC0A6}
+.badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:4px}
+.badge.pass{color:#fff;background:#1E8449}
+.badge.weak{color:#8A6D1F;background:#F4E7C3}
+.badge.no{color:var(--dim);background:#EDEDEA}
+.cv{position:relative;width:100%;height:290px;margin-top:10px}
+.cv.sm{height:300px}
+.cv.lg{height:300px}
+footer{margin-top:26px;font-size:12px;color:var(--dim);line-height:1.7}
+.split{display:flex;gap:26px;flex-wrap:wrap;margin-top:12px}
+.split .it{font-size:12px;color:var(--mut)}
+.split .it b{display:block;font-size:16px;color:var(--tx);font-weight:500;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>30 分钟事件合约 · 多空双向验证</h1>
+    <p class="sub" id="sub">加载中…</p>
+    <div class="chips" id="chips"></div>
+  </header>
+
+  <div class="tabs" id="tabs"></div>
+  <div class="kpis" id="kpis"></div>
+
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h3>做多和做空，谁在赚钱</h3>
+        <p class="hint">净 alpha = 该方向胜率 − 该方向自然胜率。做空胜率天生比做多低，因为它对标的基线低，混在一起算没有意义。</p>
+      </div>
+    </div>
+    <div class="cv"><canvas id="dirAlpha"></canvas></div>
+    <div class="note" id="dirNote"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h3>逆势 vs 顺势：信号与近 60 分钟趋势相反时</h3>
+        <p class="hint">同一批过门槛的信号，按「信号方向 vs ret_60 方向」劈成两组。横轴是置信门槛，纵轴是实际胜率。</p>
+      </div>
+    </div>
+    <div class="cv"><canvas id="contra"></canvas></div>
+    <div class="note" id="contraNote"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h3>对照实验：是不是「波动大」在起作用</h3>
+        <p class="hint">如果逆势优势只是「行情正在剧烈波动」的同义词，那么只保留波动大的样本，逆势就该和顺势一起变好或变差。</p>
+      </div>
+    </div>
+    <div class="cv sm"><canvas id="control"></canvas></div>
+    <div class="note" id="ctlNote"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h3>八条规则：A 段定，B 段验</h3>
+        <p class="hint">规则用分位定义、参数不调；A 段（2024-04 → 2025-04）定阈值，B 段（2025-04 → 2026-10）原封不动套用。</p>
+      </div>
+      <span class="badge no" id="bonf"></span>
+    </div>
+    <div class="cv sm"><canvas id="rules"></canvas></div>
+    <div style="overflow:auto;margin-top:6px" id="tbl"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h3>把规则空间摊开：每一个点都是一条规则</h3>
+        <p class="hint" id="cloudHint">规则 = 条件（单个或两两组合）× 置信门槛 × 方向；横轴 A 段胜率，纵轴 B 段胜率。</p>
+      </div>
+    </div>
+    <div class="cv lg"><canvas id="cloud"></canvas></div>
+    <div class="note" id="cloudNote"></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3>最终配置的资金曲线</h3>
+          <p class="hint" id="eqHint">门槛 + 波动过滤 + 逆势，按周取点。</p>
+        </div>
+      </div>
+      <div class="cv"><canvas id="equity"></canvas></div>
+      <div class="split" id="eqStats"></div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3>分年稳定性</h3>
+          <p class="hint">每一年都过保本线，才算稳定，而不是某一年撑起全部。</p>
+        </div>
+      </div>
+      <div class="cv"><canvas id="year"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h3>风险与可执行性</h3>
+        <p class="hint">这些数字决定单注该下多大，而不是决定要不要做。</p>
+      </div>
+    </div>
+    <div class="split" id="risk"></div>
+    <div class="note warn" id="riskNote"></div>
+  </div>
+
+  <footer>
+    数据：币安官方归档 1 分钟 K 线，2024-04 → 2026-10，30 分钟按整点/半点不重叠取样。<br>
+    预测全部来自 walk-forward（训练 180 天 / 测试 30 天，窗口不重叠），平局样本已剔除。<br>
+    本页是历史回测，不构成任何收益预期。颜色约定：<span class="pos">红为盈</span>、<span class="neg">绿为亏</span>。
+  </footer>
+</div>
+
+<!--__LIBS__-->
+<script>
+const D = /*__DATA__*/null;
+const M = D.meta;
+const be = M.breakeven * 100;
+const refs = {};
+let cur = D.symbols[0];
+
+const pct = (v, d = 2) => (v * 100).toFixed(d) + "%";
+const pp = v => (v * 100 >= 0 ? "+" : "") + (v * 100).toFixed(2) + "pp";
+const num = v => v.toLocaleString("en-US");
+const money = v => (v >= 0 ? "+" : "") + v.toFixed(0);
+
+function kpi(label, value, sub, cls) {
+  return `<div class="kpi"><p class="l">${label}</p>
+    <p class="v ${cls || ""}">${value}</p><p class="s">${sub || ""}</p></div>`;
+}
+function mk(id, cfg) {
+  if (refs[id]) refs[id].destroy();
+  const el = document.getElementById(id);
+  const box = el.parentElement;
+  const w = box.clientWidth, h = box.clientHeight;
+  el.width = w; el.height = h;
+  el.style.width = w + "px"; el.style.height = h + "px";
+  cfg.options = cfg.options || {};
+  cfg.options.responsive = false;
+  cfg.options.maintainAspectRatio = false;
+  cfg.options.devicePixelRatio = 1;
+  cfg.options.animation = false;
+  refs[id] = new Chart(el, cfg);
+}
+function gridOpts(yTitle, min, max, extra) {
+  return Object.assign({
+    responsive: true, maintainAspectRatio: false,
+    interaction: { mode: "index", intersect: false },
+    plugins: { legend: { position: "bottom",
+      labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, color: "#6B6B68", font: { size: 11 } } } },
+    scales: {
+      x: { ticks: { color: "#9A9A95", font: { size: 10 }, maxRotation: 0 },
+           grid: { display: false }, title: { display: true, text: "置信门槛 |p−0.5|", color: "#9A9A95", font: { size: 10 } } },
+      y: { min, max, ticks: { color: "#9A9A95", font: { size: 10 } },
+           grid: { color: "rgba(0,0,0,.05)" },
+           title: { display: true, text: yTitle, color: "#9A9A95", font: { size: 10 } } }
+    }
+  }, extra || {});
+}
+
+function renderTabs() {
+  document.getElementById("tabs").innerHTML = D.symbols.map(s =>
+    `<button class="tab ${s === cur ? "on" : ""}" data-sym="${s}">${s.replace("USDT", "")}</button>`).join("");
+  document.querySelectorAll(".tab").forEach(b => b.onclick = () => { cur = b.dataset.sym; renderAll(); });
+}
+
+function renderHead() {
+  const d = D.data[cur];
+  const f = d.final;
+  const c12 = d.contra.find(x => x.m === M.margin);
+  document.getElementById("sub").textContent =
+    `${cur} · 样本外 ${num(d.n)} 个不重叠窗口（${d.start} → ${d.end}）· 上涨基线 ${pct(d.base)} / 下跌 ${pct(1 - d.base)}`;
+  document.getElementById("chips").innerHTML = [
+    `周期 <b>${M.horizon} 分钟</b>`, `模型 <b>${M.model.toUpperCase()}</b>`,
+    `赔付 <b>${M.payout.toFixed(2)}</b>`, `保本线 <b>${pct(M.breakeven)}</b>`,
+    `样本外 AUC <b>${d.auc.toFixed(4)}</b>`, `生成于 <b>${M.generated}</b>`,
+  ].map(x => `<span class="chip">${x}</span>`).join("");
+
+  const l12 = d.dirs.find(x => x.m === M.margin).long;
+  const s12 = d.dirs.find(x => x.m === M.margin).short;
+  document.getElementById("kpis").innerHTML = [
+    kpi("做多净 α", pp(l12.alpha), `胜率 ${pct(l12.win)} · 基线 ${pct(d.base)}`, l12.alpha > 0 ? "pos" : "neg"),
+    kpi("做空净 α", pp(s12.alpha), `胜率 ${pct(s12.win)} · 基线 ${pct(1 - d.base)}`, s12.alpha > 0 ? "pos" : "neg"),
+    kpi("逆势胜率", pct(c12.contra.win), `${num(c12.contra.n)} 笔 · 门槛 ${M.margin.toFixed(2)}`, c12.contra.win * 100 > be ? "pos" : "neg"),
+    kpi("顺势胜率", pct(c12.trend.win), `差 ${((c12.contra.win - c12.trend.win) * 100).toFixed(2)}pp`, "dim"),
+    kpi("最终配置胜率", pct(f.win), `${num(f.n)} 笔 · 波动过滤 ≥${f.thr_bp}bp`, f.win * 100 > be ? "pos" : "neg"),
+    kpi("每笔 EV", pct(f.ev), `95%CI [${(f.lo * 100).toFixed(1)}, ${(f.hi * 100).toFixed(1)}]`, f.ev > 0 ? "pos" : "neg"),
+    kpi("频率", f.per_month.toFixed(1) + " 笔/月", `合计 ${num(f.n)} 笔`, ""),
+  ].join("");
+}
+
+function renderDirAlpha() {
+  const d = D.data[cur];
+  const labels = d.dirs.map(x => x.m.toFixed(2));
+  const long = d.dirs.map(x => +(x.long.alpha * 100).toFixed(2));
+  const short = d.dirs.map(x => +(x.short.alpha * 100).toFixed(2));
+  mk("dirAlpha", {
+    type: "line",
+    data: { labels, datasets: [
+      { label: "做多净 α", data: long, borderColor: "#C0392B", backgroundColor: "transparent",
+        borderWidth: 1.8, pointRadius: 2.6, tension: .2, fill: false },
+      { label: "做空净 α", data: short, borderColor: "#1E8449", backgroundColor: "transparent",
+        borderWidth: 1.8, pointRadius: 2.6, tension: .2, fill: false },
+      { label: "0 线（无信息）", data: labels.map(() => 0), borderColor: "#B4B2A9",
+        borderWidth: 1, borderDash: [4, 4], pointRadius: 0, fill: false }
+    ]},
+    options: gridOpts("净 alpha（百分点）", 0, 8, {
+      plugins: {
+        legend: { position: "bottom", labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, color: "#6B6B68", font: { size: 11 } } },
+        tooltip: { callbacks: { label: c => `${c.dataset.label}：${c.parsed.y >= 0 ? "+" : ""}${c.parsed.y.toFixed(2)}pp` } }
+      }
+    })
+  });
+  const l12 = d.dirs.find(x => x.m === M.margin).long;
+  const s12 = d.dirs.find(x => x.m === M.margin).short;
+  const weak = Math.min(l12.alpha, s12.alpha) < 0.02;
+  document.getElementById("dirNote").innerHTML = weak
+    ? `门槛 ${M.margin.toFixed(2)}：做多 <b>${pct(l12.win)}</b>（净 α <b>${pp(l12.alpha)}</b>）、
+       做空 <b>${pct(s12.win)}</b>（净 α <b>${pp(s12.alpha)}</b>）。
+       两边都只有 1pp 上下，和噪声没有区别 → 这个币的模型没有方向能力，
+       下面的逆势、波动过滤都只是在噪声上做二次加工，不构成可交易的东西。`
+    : `门槛 ${M.margin.toFixed(2)}：做多 <b>${pct(l12.win)}</b>（基线 ${pct(d.base)}，净 α <b>${pp(l12.alpha)}</b>，${num(l12.n)} 笔）、
+       做空 <b>${pct(s12.win)}</b>（基线 ${pct(1 - d.base)}，净 α <b>${pp(s12.alpha)}</b>，${num(s12.n)} 笔）。
+       两边净 α 同号、量级接近 → 模型识别的是方向，不是三年牛市带来的漂移。
+       若只有做多显著、做空为零，那才是漂移；这里是两边都在基线之上。`;
+}
+
+function renderContra() {
+  const d = D.data[cur];
+  const labels = d.contra.map(x => x.m.toFixed(2));
+  const cw = d.contra.map(x => +(x.contra.win * 100).toFixed(2));
+  const tw = d.contra.map(x => +(x.trend.win * 100).toFixed(2));
+  const lo = Math.min(...cw, ...tw, be) - 1.4;
+  const hi = Math.max(...cw, ...tw, be) + 1.4;
+  mk("contra", {
+    type: "line",
+    data: { labels, datasets: [
+      { label: "逆势（信号与趋势相反）", data: cw, borderColor: "#185FA5",
+        backgroundColor: "rgba(24,95,165,.07)", borderWidth: 2, pointRadius: 3, tension: .2, fill: true },
+      { label: "顺势（信号与趋势同向）", data: tw, borderColor: "#B4B2A9",
+        backgroundColor: "transparent", borderWidth: 1.6, pointRadius: 3, tension: .2, fill: false },
+      { label: "保本线 " + be.toFixed(2) + "%", data: labels.map(() => be), borderColor: "#C0392B",
+        borderWidth: 1.2, borderDash: [5, 4], pointRadius: 0, fill: false }
+    ]},
+    options: gridOpts("胜率（%）", +lo.toFixed(1), +hi.toFixed(1), {
+      plugins: {
+        legend: { position: "bottom", labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, color: "#6B6B68", font: { size: 11 } } },
+        tooltip: { callbacks: { label: c => {
+          if (c.dataset.label.startsWith("保本")) return "保本线 " + be.toFixed(2) + "%";
+          const r = d.contra[c.dataIndex];
+          const st = c.datasetIndex === 0 ? r.contra : r.trend;
+          return `${c.dataset.label}：${c.parsed.y.toFixed(2)}%（${num(st.n)} 笔）`;
+        } } }
+      },
+      scales: {
+        x: { ticks: { color: "#9A9A95", font: { size: 10 }, maxRotation: 0 }, grid: { display: false },
+             title: { display: true, text: "置信门槛 |p−0.5|", color: "#9A9A95", font: { size: 10 } } },
+        y: { min: +lo.toFixed(1), max: +hi.toFixed(1), ticks: { color: "#9A9A95", font: { size: 10 }, callback: v => v + "%" },
+             grid: { color: "rgba(0,0,0,.05)" } }
+      }
+    })
+  });
+  const c12 = d.contra.find(x => x.m === M.margin);
+  document.getElementById("contraNote").innerHTML =
+    `门槛 ${M.margin.toFixed(2)}：逆势 <b>${pct(c12.contra.win)}</b>（${num(c12.contra.n)} 笔） vs 顺势 <b>${pct(c12.trend.win)}</b>（${num(c12.trend.n)} 笔），
+     差 <b>${((c12.contra.win - c12.trend.win) * 100).toFixed(2)}pp</b>。
+     低门槛时两组都有信号、差距不大；门槛越高差得越开 —— 说明模型越自信的时候，
+     "它和市场刚走的方向反着来"这条信息的价值越大。这是短周期过度反应的修正，不是玄学。`
+    + (c12.contra.win * 100 < be
+        ? `<br><b>但 ${cur.replace("USDT", "")} 的逆势胜率仍在保本线 ${be.toFixed(2)}% 以下</b>：差距再大也只是"少亏"，
+           不构成可下注的边际。`
+        : "");
+}
+
+function renderControl() {
+  const d = D.data[cur], c = d.control;
+  const names = ["逆势 · 全部", "逆势 · 波动≥" + c.thr_bp + "bp", "顺势 · 全部", "顺势 · 波动≥" + c.thr_bp + "bp"];
+  const vals = [c.contra.win, c.contra_f.win, c.trend.win, c.trend_f.win].map(v => +(v * 100).toFixed(2));
+  const cols = ["#9CC3E8", "#185FA5", "#D9D7CF", "#8A8880"];
+  mk("control", {
+    type: "bar",
+    data: { labels: names, datasets: [
+      { label: "胜率", data: vals, backgroundColor: cols, borderRadius: 3, barPercentage: .62 },
+      { type: "line", label: "保本线", data: vals.map(() => be), borderColor: "#C0392B",
+        borderWidth: 1.2, borderDash: [5, 4], pointRadius: 0, fill: false }
+    ]},
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false },
+        tooltip: { callbacks: { label: x => x.dataset.type === "line" ? "保本线 " + be.toFixed(2) + "%" : x.parsed.y.toFixed(2) + "%" } } },
+      scales: {
+        x: { ticks: { color: "#6B6B68", font: { size: 11 }, maxRotation: 0 }, grid: { display: false } },
+        y: { min: Math.floor(Math.min(...vals, be) - 2), max: Math.ceil(Math.max(...vals, be) + 2),
+             ticks: { color: "#9A9A95", font: { size: 10 }, callback: v => v + "%" }, grid: { color: "rgba(0,0,0,.05)" } }
+      }
+    }
+  });
+  const gapA = (c.contra.win - c.trend.win) * 100, gapF = (c.contra_f.win - c.trend_f.win) * 100;
+  document.getElementById("ctlNote").className = "note ok";
+  document.getElementById("ctlNote").innerHTML =
+    `不加过滤：逆势 ${pct(c.contra.win)} vs 顺势 ${pct(c.trend.win)}，差 ${gapA.toFixed(2)}pp。
+     只保留「60 分钟波动 ≥ ${c.thr_bp}bp」的样本后：逆势 <b>${pct(c.contra_f.win)}</b> vs 顺势 <b>${pct(c.trend_f.win)}</b>，
+     差 <b>${gapF.toFixed(2)}pp</b> —— 差距反而拉大。<br>
+     结论：有效的是「方向相反」，不是「波动大」。如果只是波动，过滤后两组应该同向变化；实际是一边升、一边降。`;
+}
+
+function renderRules() {
+  const d = D.data[cur];
+  const labels = d.rules.map(r => r.short);
+  const a = d.rules.map(r => +(r.win_a * 100).toFixed(2));
+  const b = d.rules.map(r => +(r.win_b * 100).toFixed(2));
+  const all = a.concat(b).filter(v => isFinite(v));
+  mk("rules", {
+    type: "bar",
+    data: { labels, datasets: [
+      { label: "A 段（定规则）", data: a, backgroundColor: "#B5D4F4", borderRadius: 3, barPercentage: .8, categoryPercentage: .68 },
+      { label: "B 段（验证）", data: b, backgroundColor: "#378ADD", borderRadius: 3, barPercentage: .8, categoryPercentage: .68 },
+      { type: "line", label: "保本线", data: labels.map(() => be), borderColor: "#C0392B",
+        borderWidth: 1.2, borderDash: [5, 4], pointRadius: 0, fill: false }
+    ]},
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { position: "bottom", labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, color: "#6B6B68", font: { size: 11 } } },
+        tooltip: { callbacks: { label: c => c.dataset.type === "line" ? "保本线 " + be.toFixed(2) + "%" : c.dataset.label + "：" + c.parsed.y.toFixed(2) + "%" } }
+      },
+      scales: {
+        x: { ticks: { color: "#9A9A95", font: { size: 10 }, maxRotation: 0, autoSkip: false }, grid: { display: false } },
+        y: { min: Math.floor(Math.min(...all, be) - 2), max: Math.ceil(Math.max(...all, be) + 2),
+             ticks: { color: "#9A9A95", font: { size: 10 }, callback: v => v + "%" }, grid: { color: "rgba(0,0,0,.05)" } }
+      }
+    }
+  });
+
+  document.getElementById("bonf").textContent =
+    `共 ${M.n_tests} 次检验 · Bonferroni α = ${M.bonf.toFixed(4)}`;
+
+  const rows = d.rules.map(r => {
+    const cls = r.verdict === "通过" ? "pass" : r.verdict === "弱" ? "weak" : "no";
+    const ci = r.n_b ? `[${(r.ci_b[0] * 100).toFixed(1)}, ${(r.ci_b[1] * 100).toFixed(1)}]` : "—";
+    const sign = r.side === "long" ? "pos" : "neg";
+    return `<tr><td><span class="${sign}">${r.side === "long" ? "做多" : "做空"}</span> · ${r.short.split("·")[1]}</td>
+      <td>${num(r.n_a)}</td><td>${pct(r.win_a)}</td><td class="${r.alpha_a > 0 ? "pos" : "neg"}">${pp(r.alpha_a)}</td>
+      <td>${num(r.n_b)}</td><td class="${r.win_b * 100 > be ? "pos" : "neg"}">${pct(r.win_b)}</td>
+      <td class="${r.alpha_b > 0 ? "pos" : "neg"}">${pp(r.alpha_b)}</td>
+      <td>${ci}</td><td>${(r.ev_b * 100 >= 0 ? "+" : "") + (r.ev_b * 100).toFixed(1)}%</td>
+      <td>${r.p_b.toFixed(3)}</td><td><span class="badge ${cls}">${r.verdict}</span></td></tr>`;
+  }).join("");
+  document.getElementById("tbl").innerHTML =
+    `<table><thead><tr><th>规则</th><th>A 段笔数</th><th>A 胜率</th><th>A 净 α</th>
+     <th>B 段笔数</th><th>B 胜率</th><th>B 净 α</th><th>B 95%CI</th><th>B EV</th><th>p 值</th><th>判定</th></tr></thead>
+     <tbody>${rows}</tbody></table>
+     <p class="hint" style="margin:8px 2px 0">判定口径：B 段净 α 的单侧 p 值 ≤ Bonferroni 门槛记「通过」，≤0.05 记「弱」，其余「否」。A 段好看不重要，B 段还活着才算。</p>`;
+}
+
+function renderEquity() {
+  const d = D.data[cur], f = d.final;
+  const labels = f.equity.map(p => p[0].slice(2));
+  const vals = f.equity.map(p => p[1]);
+  mk("equity", {
+    type: "line",
+    data: { labels, datasets: [
+      { label: "累计盈亏（本金单位）", data: vals, borderColor: "#185FA5",
+        backgroundColor: "rgba(24,95,165,.08)", borderWidth: 1.8, pointRadius: 0, tension: .15, fill: true },
+      { label: "0 线", data: labels.map(() => 0), borderColor: "#B4B2A9",
+        borderWidth: 1, borderDash: [4, 4], pointRadius: 0, fill: false }
+    ]},
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: { legend: { display: false },
+        tooltip: { callbacks: { label: c => c.datasetIndex === 0 ? "累计 " + money(c.parsed.y) + " 单位" : "0 线" } } },
+      scales: {
+        x: { ticks: { color: "#9A9A95", font: { size: 10 }, maxTicksLimit: 7, maxRotation: 0 }, grid: { display: false } },
+        y: { ticks: { color: "#9A9A95", font: { size: 10 } }, grid: { color: "rgba(0,0,0,.05)" } }
+      }
+    }
+  });
+  document.getElementById("eqHint").textContent =
+    `门槛 ${M.margin.toFixed(2)} + 60 分钟波动 ≥${f.thr_bp}bp + 方向与趋势相反，每周取点。`;
+
+  document.getElementById("eqStats").innerHTML = [
+    ["总盈亏", money(f.equity[f.equity.length - 1][1]) + " 单位", f.ev > 0 ? "pos" : "neg"],
+    ["最大回撤", "−" + f.dd.toFixed(0) + " 单位", "neg"],
+    ["最长连亏", f.streak + " 笔", ""],
+    ["做多 / 做空", `${pct(f.long.win)} / ${pct(f.short.win)}`, ""],
+  ].map(x => `<div class="it">${x[0]}<b class="${x[2]}">${x[1]}</b></div>`).join("");
+}
+
+function renderYear() {
+  const d = D.data[cur], f = d.final;
+  const labels = f.years.map(y => y.y);
+  const vals = f.years.map(y => +(y.win * 100).toFixed(2));
+  mk("year", {
+    type: "bar",
+    data: { labels, datasets: [
+      { label: "胜率", data: vals, borderRadius: 3, barPercentage: .55,
+        backgroundColor: f.years.map(y => y.win * 100 >= be ? "#378ADD" : "#B5D4F4") },
+      { type: "line", label: "保本线", data: labels.map(() => be), borderColor: "#C0392B",
+        borderWidth: 1.2, borderDash: [5, 4], pointRadius: 0, fill: false }
+    ]},
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false },
+        tooltip: { callbacks: { label: c => {
+          if (c.dataset.type === "line") return "保本线 " + be.toFixed(2) + "%";
+          const y = f.years[c.dataIndex];
+          return `${y.win * 100 >= be ? "过线" : "破线"}：${c.parsed.y.toFixed(2)}%（${num(y.n)} 笔，${money(y.pnl)} 单位）`;
+        } } } },
+      scales: {
+        x: { ticks: { color: "#6B6B68", font: { size: 11 } }, grid: { display: false } },
+        y: { min: Math.floor(Math.min(...vals, be) - 2), max: Math.ceil(Math.max(...vals, be) + 2),
+             ticks: { color: "#9A9A95", font: { size: 10 }, callback: v => v + "%" }, grid: { color: "rgba(0,0,0,.05)" } }
+      }
+    }
+  });
+}
+
+function renderRisk() {
+  const f = D.data[cur].final;
+  document.getElementById("risk").innerHTML = [
+    ["单笔 EV", pct(f.ev), f.ev > 0 ? "pos" : "neg"],
+    ["95% 置信区间", `[${(f.lo * 100).toFixed(1)}, ${(f.hi * 100).toFixed(1)}]`, f.lo * 100 > be ? "pos" : ""],
+    ["亏损季度", `${f.q_lose}/${f.q_n}（${(f.q_lose_share * 100).toFixed(0)}%）`, f.q_lose_share > .25 ? "neg" : ""],
+    ["季度盈亏中位", money(f.q_median) + " 单位", f.q_median > 0 ? "pos" : "neg"],
+  ].map(x => `<div class="it">${x[0]}<b class="${x[2]}">${x[1]}</b></div>`).join("");
+
+  const stake = 20 / f.dd;   // 单注占本金比例（%），使最差回撤约 20% 本金
+  document.getElementById("riskNote").innerHTML =
+    `最大回撤 <b>${f.dd.toFixed(0)} 单位</b>、最长连亏 <b>${f.streak} 笔</b>。回撤按"单位"算，1 单位 = 1 注本金：<br>
+     单注 1% 本金 → 同样路径要亏掉约 <b>${f.dd.toFixed(0)}%</b> 的账户；
+     要把最差回撤压在 20% 以内，单注 ≤ <b>${stake.toFixed(2)}%</b> 本金。<br>
+     CI 下界 ${(f.lo * 100).toFixed(2)}% ${f.lo * 100 > be ? "已过" : "未过"}保本线 ${be.toFixed(2)}%：
+     ${f.lo * 100 > be ? "统计上可以认为这个配置三年里是正期望，但边际不厚 —— 胜率每掉 1pp，EV 掉约 1.85pp。" : "还不能认为它稳定为正。"}<br>
+     两币同时跑不是分散：BTC 与 ETH 的 30 分钟方向高度相关，同时持仓等于同向加仓，风险按倍数放大而不是按 √n 缩小。`;
+}
+
+function renderCloud() {
+  const d = D.data[cur], c = d.cloud;
+  if (!c || !c.points || !c.points.length) return;
+  const L = [], S = [];
+  c.points.forEach(pt => {
+    const o = { x: pt.a, y: pt.b, rule: pt.rule, m: pt.m, n: pt.n };
+    (pt.side === "long" ? L : S).push(o);
+  });
+  const all = c.points.flatMap(p => [p.a, p.b]).concat([be]);
+  const lo = Math.floor((Math.min(...all) - 1) / 5) * 5;
+  const hi = Math.ceil((Math.max(...all) + 1) / 5) * 5;
+
+  document.getElementById("cloudHint").textContent =
+    `共检验 ${num(c.n_rules)} 条规则，均匀抽出 ${num(c.n_shown)} 条画出来（不是只挑好的）；A 段定参数，B 段完全没参与。`;
+
+  mk("cloud", {
+    type: "scatter",
+    data: { datasets: [
+      { label: "做多规则", data: L, backgroundColor: "rgba(192,57,43,.30)",
+        pointRadius: 2.2, pointHoverRadius: 5, pointBorderWidth: 0 },
+      { label: "做空规则", data: S, backgroundColor: "rgba(30,132,73,.30)",
+        pointRadius: 2.2, pointHoverRadius: 5, pointBorderWidth: 0 },
+      { type: "line", label: "B = A（完全复现）", data: [{ x: lo, y: lo }, { x: hi, y: hi }],
+        borderColor: "#B4B2A9", borderWidth: 1, borderDash: [4, 4], pointRadius: 0, fill: false },
+      { type: "line", label: "保本线 " + be.toFixed(2) + "%", data: [{ x: lo, y: be }, { x: hi, y: be }],
+        borderColor: "#C0392B", borderWidth: 1.2, borderDash: [5, 4], pointRadius: 0, fill: false }
+    ]},
+    options: {
+      responsive: false, maintainAspectRatio: false,
+      interaction: { mode: "nearest", intersect: true },
+      plugins: {
+        legend: { position: "bottom", labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, color: "#6B6B68", font: { size: 11 } } },
+        tooltip: { callbacks: { label: c2 => {
+          const r = c2.raw;
+          if (!r.rule) return c2.dataset.label;
+          return `${r.rule} @${r.m.toFixed(2)}　A ${r.x.toFixed(1)}% → B ${r.y.toFixed(1)}%（${num(r.n)} 笔）`;
+        } } }
+      },
+      scales: {
+        x: { min: lo, max: hi, title: { display: true, text: "A 段胜率（%）", color: "#9A9A95", font: { size: 11 } },
+             ticks: { color: "#9A9A95", font: { size: 10 }, stepSize: 5, callback: v => v + "%" }, grid: { color: "rgba(0,0,0,.04)" } },
+        y: { min: lo, max: hi, title: { display: true, text: "B 段胜率（%）", color: "#9A9A95", font: { size: 11 } },
+             ticks: { color: "#9A9A95", font: { size: 10 }, stepSize: 5, callback: v => v + "%" }, grid: { color: "rgba(0,0,0,.04)" } }
+      }
+    }
+  });
+
+  const b = c.best_a;
+  const surv = c.hi_n ? (c.hi_survive / c.hi_n * 100).toFixed(1) : "—";
+  document.getElementById("cloudNote").className = "note warn";
+  document.getElementById("cloudNote").innerHTML =
+    `A 段胜率 ≥58% 的规则有 <b>${num(c.hi_n)}</b> 条，其中 B 段还 ≥58% 的只有 <b>${c.hi_survive} 条（${surv}%）</b>，
+     中位胜率从 ${c.hi_median_a ? c.hi_median_a.toFixed(2) : "—"}% 掉到 <b>${c.hi_median_b ? c.hi_median_b.toFixed(2) : "—"}%</b>；
+     58–60% 这一档 ${num(c.band_n)} 条，活下来 ${c.band_survive} 条。<br>
+     A 段最漂亮的一条：<b>${b.a.toFixed(1)}%</b>（${b.rule} @${b.m.toFixed(2)}，${b.side === "long" ? "多" : "空"}，${num(b.n)} 笔）
+     → B 段 <b>${b.b.toFixed(1)}%</b>。全空间的点云贴着对角线下方、压在保本线附近 ——
+     这正是"搜出 58% 不敢用"的原因：搜索本身会抬高 A 段，能活过 B 段的只是极少数。`;
+}
+
+function renderAll() {
+  renderTabs(); renderHead(); renderDirAlpha(); renderContra();
+  renderControl(); renderRules(); renderCloud(); renderEquity(); renderYear(); renderRisk();
+}
+
+renderAll();
+let rz;
+window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(renderAll, 180); });
+</script>
+</body>
+</html>

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>报告 · 事件合约量化</title>
+<style>
+  :root{
+    --bg:#0b0e14; --panel:#12171f; --line:#1f2733; --text:#e6edf3;
+    --muted:#8b949e; --dim:#5c6672; --accent:#4a9eff; --side:216px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased;overflow:hidden}
+
+  aside{position:fixed;top:0;left:0;bottom:0;width:var(--side);background:var(--panel);
+    border-right:1px solid var(--line);padding:22px 14px;display:flex;flex-direction:column;z-index:2}
+  .logo{font-size:15px;font-weight:500;padding:0 10px 20px}
+  .logo em{display:block;font-style:normal;font-size:11px;color:var(--dim);letter-spacing:.14em;margin-top:3px}
+  nav{display:flex;flex-direction:column;gap:2px}
+  nav a{display:flex;align-items:center;gap:9px;padding:9px 10px;border-radius:8px;color:var(--muted);
+    text-decoration:none;font-size:13px;transition:background .15s,color .15s}
+  nav a:hover{background:#161d27;color:var(--text)}
+  nav a.on{background:rgba(74,158,255,.12);color:#cfe4ff}
+  nav a i{width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.45;flex:none}
+  nav a.on i{opacity:1;background:var(--accent)}
+  .sidefoot{margin-top:auto;padding:12px 10px 4px;border-top:1px solid var(--line);
+    font-size:11.5px;color:var(--dim);line-height:1.8}
+
+  main{margin-left:var(--side);height:100vh;padding:14px 16px 16px;display:flex}
+  .doc{flex:1;border-radius:12px;overflow:hidden;background:#fbfaf6;border:1px solid var(--line);
+    display:flex;flex-direction:column}
+  .bar{display:flex;justify-content:space-between;align-items:center;padding:9px 16px;
+    background:#f3f0e8;border-bottom:1px solid #e2ddd0;font-size:12px;color:#7a756a;flex:none}
+  .bar b{font-weight:500;color:#3d3a33;font-size:12.5px}
+  .bar span{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:#9a9488}
+  iframe{flex:1;width:100%;border:none;background:#fbfaf6}
+
+  @media(max-width:1080px){
+    :root{--side:0px}
+    body{overflow:auto}
+    aside{position:static;width:auto;flex-direction:row;align-items:center;gap:4px;padding:10px 12px;
+      overflow-x:auto;border-right:none;border-bottom:1px solid var(--line)}
+    .logo{padding:0 12px 0 4px;white-space:nowrap} .logo em{display:none}
+    nav{flex-direction:row} nav a{white-space:nowrap} .sidefoot{display:none}
+    main{margin-left:0;height:calc(100vh - 52px);padding:10px}
+  }
+
+  /* ---- 昼夜模式 ---- */
+  .theme{display:inline-flex;align-items:center;gap:7px;padding:4px 12px;border-radius:7px;cursor:pointer;
+    border:1px solid var(--line);background:var(--panel);color:var(--muted);font:inherit;font-size:12px;
+    transition:background .15s,border-color .15s;flex:none}
+  .theme:hover{background:var(--panel2);color:var(--text)}
+  .theme .ti{font-size:12px;line-height:1}
+  .barright{display:flex;align-items:center;gap:12px}
+  html[data-theme="light"]{
+    --bg:#f4f6f9; --panel:#ffffff; --line:#e2e8f0;
+    --text:#17202e; --muted:#4d5766; --dim:#8792a1;
+  }
+  html[data-theme="light"] nav a:hover{background:#eef1f6}
+  html[data-theme="light"] nav a.on{background:rgba(47,127,224,.10);color:#1d5fbe}
+  html[data-theme="light"] nav a.on i{background:#2f7fe0}
+
+  /* 黑夜模式下，白纸报告整体反色成暗色文档（含图表） */
+  html[data-theme="dark"] .doc{background:#0f131b;border-color:#1f2733}
+  html[data-theme="dark"] .bar{background:#151b25;border-bottom-color:#1f2733;color:#6b7686}
+  html[data-theme="dark"] .bar b{color:#c6d2e0}
+  html[data-theme="dark"] .bar span{color:#5c6672}
+  html[data-theme="dark"] iframe{filter:invert(1) hue-rotate(180deg);background:#0f131b}
+</style>
+<script>
+(function(){
+  var KEY='ecq-theme';
+  var mq=window.matchMedia?matchMedia('(prefers-color-scheme: dark)'):null;
+  function cur(){try{var t=localStorage.getItem(KEY);return (t==='light'||t==='dark')?t:'auto';}catch(e){return 'auto';}}
+  function resolve(){var t=cur();if(t!=='auto')return t;return mq&&mq.matches?'dark':'light';}
+  function apply(){
+    document.documentElement.dataset.theme=resolve();
+    window.dispatchEvent(new CustomEvent('ecq-theme',{detail:resolve()}));
+  }
+  window.__ecqApply=apply;
+  window.__ecqCycle=function(){
+    var order=['auto','light','dark'];
+    var t=order[(order.indexOf(cur())+1)%3];
+    try{t==='auto'?localStorage.removeItem(KEY):localStorage.setItem(KEY,t);}catch(e){}
+    apply();
+  };
+  if(mq&&mq.addEventListener)mq.addEventListener('change',function(){if(cur()==='auto')apply();});
+  window.addEventListener('storage',function(e){if(e.key===KEY)apply();});
+  apply();
+})();
+</script>
+</head>
+<body>
+<aside>
+  <div class="logo">事件合约量化<em>EVENT CONTRACT</em></div>
+  <nav>
+    <a href="/"><i></i>实时信号</a>
+    <a href="/data"><i></i>K线数据</a>
+    <a href="/report"><i></i>回测报告</a>
+    <a href="/dual"><i></i>双向验证</a>
+    <a href="/scatter"><i></i>散点对比</a>
+    <a href="/research"><i></i>研究过程</a>
+  </nav>
+  <div class="sidefoot">数据：Binance 1m K 线<br>2023-11 → 2026-10</div>
+</aside>
+
+<main>
+  <div class="doc">
+    <div class="bar">
+      <b id="ttl">报告</b>
+      <div class="barright">
+        <span id="hint">单文件自包含 · 断网可读</span>
+        <button class="theme" id="themeBtn" onclick="__ecqCycle()" title="切换白天 / 黑夜 / 自动">
+          <span class="ti" id="ti">◐</span><span id="tl">自动</span>
+        </button>
+      </div>
+    </div>
+    <iframe id="f" title="报告内容"></iframe>
+  </div>
+</main>
+
+<script>
+const MAP = {
+  '/report':  ['backtest.html', '回测报告'],
+  '/dual':    ['dual.html',     '多空双向验证'],
+  '/scatter': ['scatter.html',  '散点图对比：A 段与 B 段']
+};
+const hit = MAP[location.pathname] || MAP['/report'];
+document.title = hit[1] + ' · 事件合约量化';
+document.getElementById('ttl').textContent = hit[1];
+document.getElementById('f').src = '/' + hit[0];
+document.querySelectorAll('nav a').forEach(a => {
+  if (a.getAttribute('href') === location.pathname) a.classList.add('on');
+});
+
+(function(){
+  function sync(){
+    var t = document.documentElement.dataset.theme;
+    var auto = false;
+    try{auto = !localStorage.getItem('ecq-theme');}catch(e){}
+    document.getElementById('ti').textContent = t === 'dark' ? '☾' : '☀';
+    document.getElementById('tl').textContent = auto ? '自动·' + (t === 'dark' ? '夜' : '昼')
+      : (t === 'dark' ? '黑夜' : '白天');
+  }
+  window.addEventListener('ecq-theme', sync);
+  sync();
+})();
+</script>
+</body>
+</html>

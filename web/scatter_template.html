@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>两张散点图 · A 段与 B 段</title>
+<style>
+:root{
+  --bg:#F6F6F4; --card:#FFFFFF; --line:rgba(0,0,0,.09);
+  --tx:#191917; --mut:#6B6B68; --dim:#9A9A95;
+  --pos:#C0392B; --neg:#1E8449; --acc:#185FA5;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);
+  font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:21px;font-weight:500;margin:0 0 6px;letter-spacing:-.01em}
+h2{font-size:15px;font-weight:500;margin:0 0 4px}
+h3{font-size:14px;font-weight:500;margin:0 0 4px}
+.sub{font-size:13px;color:var(--mut);margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+.chip{font-size:12px;color:var(--mut);background:#fff;border:.5px solid var(--line);
+  border-radius:999px;padding:4px 10px;font-variant-numeric:tabular-nums}
+.chip b{color:var(--tx);font-weight:500}
+.card{background:var(--card);border:.5px solid var(--line);border-radius:12px;
+  padding:16px 18px;margin-top:14px}
+.card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.hint{font-size:12px;color:var(--dim);margin:2px 0 0}
+.tabs{display:flex;gap:6px;margin-top:18px;flex-wrap:wrap}
+.tab{font:inherit;font-size:13px;padding:6px 14px;border-radius:8px;cursor:pointer;
+  border:.5px solid var(--line);background:#fff;color:var(--mut)}
+.tab.on{background:var(--tx);border-color:var(--tx);color:#fff}
+.cv{position:relative;width:100%;height:400px;margin-top:12px}
+table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px 8px;border-bottom:.5px solid var(--line);vertical-align:top}
+th{color:var(--mut);font-weight:400;font-size:11.5px;white-space:nowrap}
+td:first-child{color:var(--mut);width:26%}
+td.n{font-variant-numeric:tabular-nums}
+.note{font-size:12.5px;color:var(--mut);background:#FBFAF6;border-left:2px solid #D9C9A8;
+  padding:11px 14px;border-radius:0 8px 8px 0;margin-top:14px;line-height:1.8}
+.note b{color:var(--tx);font-weight:500}
+.note.warn{background:#FDF4F1;border-left-color:#D9A08E}
+.note.ok{background:#F1F7F2;border-left-color:#9CC0A6}
+.note.blue{background:#F3F7FB;border-left-color:#A8C2D9}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
+.kv .it{background:#FBFAF6;border:.5px solid var(--line);border-radius:9px;padding:10px 12px}
+.kv .l{font-size:11.5px;color:var(--dim);margin:0}
+.kv .v{font-size:19px;font-weight:500;margin:2px 0 0;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.kv .s{font-size:11px;color:var(--dim);margin:1px 0 0;font-variant-numeric:tabular-nums}
+.two{display:grid;grid-template-columns:1.15fr 1fr;gap:18px;margin-top:14px}
+@media(max-width:880px){.two{grid-template-columns:1fr}}
+ol.read{margin:10px 0 0;padding-left:20px}
+ol.read li{margin:7px 0;font-size:13px;color:var(--mut);line-height:1.75}
+ol.read li b{color:var(--tx);font-weight:500}
+.legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:11.5px;color:var(--mut)}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:1px}
+.legend .ln{display:inline-block;width:16px;height:0;border-top:1.5px dashed #B4B2A9;
+  margin-right:6px;vertical-align:4px}
+footer{margin-top:26px;font-size:12px;color:var(--dim);line-height:1.7}
+code{font-family:Consolas,monospace;font-size:12px;color:#8C2F1F}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>两张散点图：为什么同一个问题，画出来不一样</h1>
+    <p class="sub">每一条规则一个点 —— 横轴是它在 A 段的胜率，纵轴是它在 B 段的胜率。上一版只画了 A 段前 900 名，这一版把 3,172 条全算了再均匀抽 1,400 条。</p>
+    <div class="chips" id="chips"></div>
+  </header>
+
+  <div class="tabs" id="tabs"></div>
+
+  <!-- A/B 段定义 -->
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h2>先把两个词说清楚：A 段和 B 段</h2>
+        <p class="hint">同一份三年样本外结果，从中间切一刀，左边叫 A 段，右边叫 B 段。它们不是两种数据，是两段时间。</p>
+      </div>
+    </div>
+
+    <svg viewBox="0 0 1040 200" style="width:100%;height:auto;margin-top:16px" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">
+      <!-- 上一版 -->
+      <text x="0" y="22" font-size="11.5" fill="#6B6B68">上一版 · backtest.html</text>
+      <rect x="148" y="28" width="138" height="26" fill="#E9E6DC" rx="2"/>
+      <rect x="286" y="28" width="280" height="26" fill="#EFD7AE" rx="2"/>
+      <rect x="566" y="28" width="419" height="26" fill="#CCDCEA" rx="2"/>
+      <text x="426" y="46" font-size="11" fill="#8A6D1F" text-anchor="middle">A 段 · 用来搜规则</text>
+      <text x="775" y="46" font-size="11" fill="#2C5F86" text-anchor="middle">B 段 · 只用来验收</text>
+      <text x="217" y="46" font-size="10" fill="#7A776C" text-anchor="middle">训练</text>
+      <line x1="566" y1="20" x2="566" y2="60" stroke="#B08968" stroke-width="1.5" stroke-dasharray="4 3"/>
+      <text x="571" y="18" font-size="10.5" fill="#8A6D1F">切点 2025-05-01</text>
+
+      <!-- 这一版 -->
+      <text x="0" y="96" font-size="11.5" fill="#6B6B68">这一版 · dual.html</text>
+      <rect x="148" y="102" width="138" height="26" fill="#E9E6DC" rx="2"/>
+      <rect x="286" y="102" width="350" height="26" fill="#EFD7AE" rx="2"/>
+      <rect x="636" y="102" width="349" height="26" fill="#CCDCEA" rx="2"/>
+      <text x="461" y="120" font-size="11" fill="#8A6D1F" text-anchor="middle">A 段 · 用来搜规则</text>
+      <text x="810" y="120" font-size="11" fill="#2C5F86" text-anchor="middle">B 段 · 只用来验收</text>
+      <text x="217" y="120" font-size="10" fill="#7A776C" text-anchor="middle">训练</text>
+      <line x1="636" y1="94" x2="636" y2="134" stroke="#B08968" stroke-width="1.5" stroke-dasharray="4 3"/>
+      <text x="641" y="92" font-size="10.5" fill="#8A6D1F">切点 2025-07-31（样本中点）</text>
+
+      <!-- 轴 -->
+      <line x1="148" y1="148" x2="985" y2="148" stroke="#D9D5C8" stroke-width="1"/>
+      <line x1="148" y1="143" x2="148" y2="153" stroke="#D9D5C8"/>
+      <line x1="286" y1="143" x2="286" y2="153" stroke="#D9D5C8"/>
+      <line x1="985" y1="143" x2="985" y2="153" stroke="#D9D5C8"/>
+      <text x="148" y="166" font-size="10" fill="#9A9A95" text-anchor="middle">2023-11</text>
+      <text x="286" y="166" font-size="10" fill="#9A9A95" text-anchor="middle">2024-04</text>
+      <text x="985" y="166" font-size="10" fill="#9A9A95" text-anchor="middle">2026-10</text>
+      <text x="0" y="190" font-size="10.5" fill="#9A9A95">灰色 = 模型训练期（滚动 180 天），样本外从 2024-04-29 开始；两版只是切点不同，A 段都是"可以反复试"的那一段</text>
+    </svg>
+
+    <div class="two">
+      <div>
+        <h3>A 段：允许你反复试</h3>
+        <p class="hint" style="margin-top:4px">
+          模型的概率已经算出来了，但"用哪条规则下注"还没定。所有搜索都发生在这一段：试哪些条件组合、门槛取 0.04 还是 0.12、做多还是做空。
+          试得越多，这一段的最优值就越高 —— <b style="color:#191917">这个高，是挑出来的，不是它本来就有</b>。
+        </p>
+        <h3 style="margin-top:14px">B 段：定好之后才打开</h3>
+        <p class="hint" style="margin-top:4px">
+          规则冻结那一刻，B 段的数据在搜索里完全没参与。它只回答一个问题：<b style="color:#191917">拿去用会怎样</b>。
+          这一段的表现才是能拿来估实盘的。
+        </p>
+      </div>
+      <div>
+        <div class="note blue" style="margin-top:0">
+          <b>为什么必须切两段</b><br>
+          同一段数据既用来挑规则、又用来看规则表现，等于自己出题自己阅卷。1,500 条里必然有一条在这段数据上有 63%，
+          但这个数字里有一部分是运气 —— 换个时间段就还回去了。<br><br>
+          <b>两版切点不一样</b><br>
+          上一版写死 2025-05-01；这一版按样本时间中点自动算，落在 2025-07-31。
+          所以两张图的 B 段长度不同，<b>数字不能逐条对齐比</b>，只能比形状和趋势。
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 图一 -->
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h3>图一 · 上一版：A 段排名前 900 名</h3>
+        <p class="hint">A 段一共搜出 <span id="oldRules">1,500</span> 条规则，为了控制文件体积，只画了 A 段胜率最高的 <span id="oldShown">900</span> 条。坐标轴按这批点自身范围取景，所以横轴从 <span id="oldMin">52.5%</span> 才开始。淡黄竖带 = 58–60% 档，黑圈 = A 段最优那条规则。</p>
+      </div>
+
+    </div>
+    <div class="cv"><canvas id="cOld"></canvas></div>
+    <div class="note warn" id="noteOld"></div>
+  </div>
+
+  <!-- 图二 -->
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h3>图二 · 这一版：<span id="newRules">3,172</span> 条全算，均匀抽 <span id="newShown">1,400</span> 条</h3>
+        <p class="hint">条件（单个 + 两两组合）× 6 档门槛 × 多空两个方向，全部计算，再用固定种子均匀抽样 —— 不是只挑好的。同样按自身范围取景。淡黄竖带 = 58–60% 档，黑圈 = A 段最优。</p>
+      </div>
+
+    </div>
+    <div class="cv"><canvas id="cNew"></canvas></div>
+    <div class="note warn" id="noteNew"></div>
+  </div>
+
+  <!-- 叠加 -->
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h3>图三 · 叠在一起：差别不在数据，在取样</h3>
+        <p class="hint">这一张才把两版塞进同一套坐标轴（横纵都是全域），灰点是上一版的 900 条，蓝点是这一版的 1,400 条。鼠标悬停可看规则名。</p>
+      </div>
+
+    </div>
+    <div class="cv"><canvas id="cBoth"></canvas></div>
+    <div class="note" id="noteBoth"></div>
+  </div>
+
+  <!-- 对比表 -->
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h3>两版到底差在哪</h3>
+        <p class="hint">逐项对照。上半部分是"怎么搜"，下半部分是"画出来什么形状"。</p>
+      </div>
+    </div>
+    <table style="margin-top:12px">
+      <thead><tr><th>维度</th><th>上一版 · backtest.html</th><th>这一版 · dual.html</th></tr></thead>
+      <tbody id="cmp"></tbody>
+    </table>
+    <p class="hint" style="margin-top:10px">
+      注：上一版的存活统计沿用它原页面的口径（只看 58–60% 这一档），这一版统计的是 ≥58% 全部；
+      两版的规则空间、最小样本、切点都不同，数字只做量级对照，不能逐条比大小。
+    </p>
+  </div>
+
+  <!-- 读图 -->
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h3>怎么读这张图</h3>
+        <p class="hint">四句话，按顺序看就不会读错。</p>
+      </div>
+    </div>
+    <ol class="read">
+      <li><b>先看横轴还剩多少。</b>如果点从 52% 才开始，说明这张图只画了挑过的规则，看不到"大部分规则本来什么样"。图二的点铺到 35%，才叫全貌（坐标轴统一取整到 5 的倍数，所以刻度比点的范围再宽一点）。</li>
+      <li><b>对角线是"完全复现"。</b>点在灰虚线下方 = 到 B 段变差了；在上方 = 变好了。上方和下方大致各半，说明整体没有系统性衰减，只是抖动。</li>
+      <li><b>红色虚线 54.05% 是保本线。</b>点在红线上方，那段时间里这条规则才是正期望；在下方，无论 A 段多漂亮，都是亏的。</li>
+      <li><b>衰减是分层的，不是均匀的。</b>整体 B ≥ A 约占一半，但 A ≥ 58% 那批只有 <span id="survTxt">24%</span> 活下来 —— 越高越可疑。这正是"搜出 58% 不敢直接用"的量化版本。</li>
+    </ol>
+    <div class="note ok" id="noteEnd"></div>
+  </div>
+
+  <footer>
+    数据来源：<code>out/cache/*_h30_gbm.parquet</code> 的样本外预测，两版报告页里的散点数据原样抽取，未重新计算。
+    赔付按 <span id="fPayout">0.85</span> 计，保本线 <span id="fBe"></span>。
+    生成命令：<code>python web/build_scatter.py</code>
+  </footer>
+</div>
+
+<script>/*__CHARTJS__*/</script>
+<script>
+const D = /*__DATA__*/null;
+const M = D.meta, BE = M.breakeven * 100;
+let cur = D.symbols[0];
+const refs = {};
+
+function num(x) { return x.toLocaleString("en-US"); }
+function pct(x, d = 1) { return (x * 100).toFixed(d) + "%"; }
+function med(a) {
+  const s = [...a].sort((x, y) => x - y), n = s.length;
+  return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2;
+}
+function mean(a) { return a.reduce((x, y) => x + y, 0) / a.length; }
+function corr(a, b) {
+  const ma = mean(a), mb = mean(b);
+  let sa = 0, sb = 0, sab = 0;
+  for (let i = 0; i < a.length; i++) {
+    const da = a[i] - ma, db = b[i] - mb;
+    sa += da * da; sb += db * db; sab += da * db;
+  }
+  return sab / Math.sqrt(sa * sb);
+}
+
+function mk(id, cfg) {
+  if (refs[id]) refs[id].destroy();
+  const el = document.getElementById(id);
+  const box = el.parentElement;
+  const w = box.clientWidth, h = box.clientHeight;
+  el.width = w; el.height = h;
+  el.style.width = w + "px"; el.style.height = h + "px";
+  cfg.options = cfg.options || {};
+  cfg.options.responsive = false;
+  cfg.options.maintainAspectRatio = false;
+  cfg.options.devicePixelRatio = 1;
+  cfg.options.animation = false;
+  cfg.options.layout = { padding: { left: 6, right: 10, top: 10 } };
+  refs[id] = new Chart(el, cfg);
+}
+
+// 图一/图二各自按自己数据铺满；图三才用统一大轴，专门展示"截断"
+function domOf(vals) {
+  // 取整到 5 的倍数，刻度和网格才不会出现 43/45/50 这种不均匀
+  return [Math.floor(Math.min(...vals) / 5) * 5, Math.ceil(Math.max(...vals) / 5) * 5];
+}
+function domain() {
+  let lo = 100, hi = 0;
+  D.symbols.forEach(s => {
+    D.data[s].old.points.forEach(p => { lo = Math.min(lo, p[0], p[1]); hi = Math.max(hi, p[0], p[1]); });
+    D.data[s].new.points.forEach(p => { lo = Math.min(lo, p.a, p.b); hi = Math.max(hi, p.a, p.b); });
+  });
+  return [Math.floor(Math.min(lo, BE) / 5) * 5, Math.ceil(Math.max(hi, BE) / 5) * 5];
+}
+const DOM = domain();
+
+const TICK = { color: "#9A9A95", font: { size: 10 }, stepSize: 5, callback: v => v + "%" };
+function axes(xTitle, yTitle, dom) {
+  const D0 = dom || DOM;
+  return {
+    x: { min: D0[0], max: D0[1],
+         title: { display: true, text: xTitle, color: "#9A9A95", font: { size: 11 }, padding: { top: 6 } },
+         ticks: TICK, grid: { color: "rgba(0,0,0,.045)" } },
+    y: { min: D0[0], max: D0[1],
+         title: { display: !!yTitle, text: yTitle || "", color: "#9A9A95", font: { size: 11 } },
+         ticks: TICK, grid: { color: "rgba(0,0,0,.045)" } }
+  };
+}
+
+function refLines(dom) {
+  const D0 = dom || DOM;
+  return [
+    { type: "line", label: "B = A（完全复现）", data: [{ x: D0[0], y: D0[0] }, { x: D0[1], y: D0[1] }],
+      borderColor: "#B4B2A9", borderWidth: 1, borderDash: [4, 4], pointRadius: 0, fill: false },
+    { type: "line", label: "保本线 " + BE.toFixed(2) + "%", data: [{ x: D0[0], y: BE }, { x: D0[1], y: BE }],
+      borderColor: "#C0392B", borderWidth: 1.2, borderDash: [5, 4], pointRadius: 0, fill: false }
+  ];
+}
+
+// 58–60% 竖带 + 最优点标注（Chart.js 没带插件，自己画）
+function anno(opt) {
+  return {
+    id: "anno",
+    beforeDatasetsDraw(chart) {
+      const a = chart.chartArea, sx = chart.scales.x, ctx = chart.ctx;
+      const band = opt.band;
+      if (!band) return;
+      const x1 = sx.getPixelForValue(band[0]), x2 = sx.getPixelForValue(band[1]);
+      ctx.save();
+      ctx.fillStyle = "rgba(217,201,168,.20)";
+      ctx.fillRect(Math.min(x1, x2), a.top, Math.abs(x2 - x1), a.bottom - a.top);
+      ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = "#C9B489";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x1, a.top); ctx.lineTo(x1, a.bottom); ctx.stroke();
+      ctx.restore();
+    },
+    afterDatasetsDraw(chart) {
+      const m = opt.mark;
+      if (!m) return;
+      const ctx = chart.ctx, a = chart.chartArea;
+      const px = chart.scales.x.getPixelForValue(m.x), py = chart.scales.y.getPixelForValue(m.y);
+      ctx.save();
+      ctx.font = "500 11px -apple-system,'PingFang SC','Microsoft YaHei',sans-serif";
+      const w = ctx.measureText(m.text).width;
+      let bx = px + 12;
+      if (bx + w > a.right - 6) bx = px - 12 - w;
+      bx = Math.max(a.left + 6, bx);
+      const by = Math.min(Math.max(py - 9, a.top + 3), a.bottom - 17);
+      ctx.fillStyle = "rgba(255,255,255,.92)";
+      ctx.fillRect(bx - 5, by - 3, w + 10, 17);
+      ctx.fillStyle = "#191917";
+      ctx.textBaseline = "top";
+      ctx.fillText(m.text, bx, by);
+      ctx.restore();
+    }
+  };
+}
+
+const tooltipBase = {
+  interaction: { mode: "nearest", intersect: true },
+  plugins: {
+    legend: { display: true, position: "bottom",
+      labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, color: "#6B6B68", font: { size: 11 } } }
+  }
+};
+
+function renderOld() {
+  const o = D.data[cur].old;
+  const pts = o.points.map(p => ({ x: p[0], y: p[1], n: p[2], rule: p[3] }));
+  const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+  const dom = domOf(xs.concat(ys, [BE, 58, 60]));
+  const ba = o.best_a;
+  const best = { x: ba.win * 100, y: ba.b_win * 100 };
+
+  mk("cOld", {
+    type: "scatter",
+    plugins: [anno({ band: [58, 60], mark: {
+      x: best.x, y: best.y,
+      text: "A 段最优 " + best.x.toFixed(1) + "% → B " + best.y.toFixed(1) + "%" } })],
+    data: { datasets: [
+      { label: "规则", data: pts, backgroundColor: "rgba(24,95,165,.45)",
+        pointRadius: 2.6, pointHoverRadius: 5, pointBorderWidth: 0 },
+      { label: "A 段最优", data: [best], backgroundColor: "transparent",
+        borderColor: "#191917", borderWidth: 1.6, pointRadius: 5.5, pointHoverRadius: 7 },
+      ...refLines(dom)
+    ]},
+    options: Object.assign({}, tooltipBase, {
+      plugins: Object.assign({}, tooltipBase.plugins, {
+        tooltip: { callbacks: { label: c2 => c2.raw.rule
+          ? `${c2.raw.rule}　A ${c2.raw.x.toFixed(1)}% → B ${c2.raw.y.toFixed(1)}%（${num(c2.raw.n)} 笔）`
+          : c2.dataset.label } }
+      }),
+      scales: axes("A 段搜出的胜率（%）", "B 段实际胜率（%）", dom)
+    })
+  });
+
+  document.getElementById("oldRules").textContent = num(o.n_rules);
+  document.getElementById("oldShown").textContent = num(pts.length);
+  document.getElementById("oldMin").textContent = Math.min(...xs).toFixed(1) + "%";
+
+  const shareUp = ys.filter((v, i) => v >= xs[i]).length / ys.length;
+  const shareBe = ys.filter(v => v >= BE).length / ys.length;
+  const surv = o.band_n ? (o.band_survive / o.band_n * 100).toFixed(1) : "—";
+  document.getElementById("noteOld").innerHTML =
+    `A 段最优：<b>${(ba.win * 100).toFixed(2)}%</b>（${ba.rule} @${ba.margin.toFixed(2)}，${num(ba.n)} 笔）
+     → B 段 <b>${(ba.b_win * 100).toFixed(2)}%</b>（${num(ba.b_n)} 笔）—— 图上那个黑圈。<br>
+     A 段落入 <b>58–60%</b> 这一档的规则共 <b>${o.band_n}</b> 条，其中 B 段仍 ≥58% 的只有
+     <b>${o.band_survive} 条（${surv}%）</b>，这 ${o.band_n} 条的 B 段胜率中位数 ${pct(o.band_median)}。<br>
+     置换检验（打乱标签 ${o.null.trials} 次，搜同一空间）：噪声下最优规则的中位数就有
+     <b>${pct(o.null.median)}</b>、90 分位 ${pct(o.null.p90)}、最高 ${pct(o.null.max)}。
+     所以横轴上 58–60% 的点，本身并不比噪声强。<br>
+     <span style="color:#9A9A95">这一页的补充：横轴只从 ${Math.min(...xs).toFixed(1)}% 起步（1,500 条里只画了 A 段前 900 名），
+     所以「B ≥ A 只占 ${pct(shareUp)}、仍在保本线以上 ${pct(shareBe)}」是被截断的分母，不是全面失效 —— 见图三。</span>`;
+}
+
+function renderNew() {
+  const c = D.data[cur].new;
+  const L = [], S = [];
+  c.points.forEach(p => {
+    const o = { x: p.a, y: p.b, rule: p.rule, m: p.m, n: p.n };
+    (p.side === "long" ? L : S).push(o);
+  });
+  const A = c.points.map(p => p.a), B = c.points.map(p => p.b);
+  const dom = domOf(A.concat(B, [BE, 58, 60]));
+  const ba = c.best_a;
+
+  mk("cNew", {
+    type: "scatter",
+    plugins: [anno({ band: [58, 60], mark: {
+      x: ba.a, y: ba.b, text: "A 段最优 " + ba.a.toFixed(1) + "% → B " + ba.b.toFixed(1) + "%" } })],
+    data: { datasets: [
+      { label: "做多规则", data: L, backgroundColor: "rgba(192,57,43,.34)",
+        pointRadius: 2.4, pointHoverRadius: 5, pointBorderWidth: 0 },
+      { label: "做空规则", data: S, backgroundColor: "rgba(30,132,73,.34)",
+        pointRadius: 2.4, pointHoverRadius: 5, pointBorderWidth: 0 },
+      { label: "A 段最优", data: [{ x: ba.a, y: ba.b }], backgroundColor: "transparent",
+        borderColor: "#191917", borderWidth: 1.6, pointRadius: 5.5, pointHoverRadius: 7 },
+      ...refLines(dom)
+    ]},
+    options: Object.assign({}, tooltipBase, {
+      plugins: Object.assign({}, tooltipBase.plugins, {
+        tooltip: { callbacks: { label: c2 => {
+          const r = c2.raw;
+          if (!r.rule) return c2.dataset.label;
+          return `${r.rule} @${r.m.toFixed(2)}　A ${r.x.toFixed(1)}% → B ${r.y.toFixed(1)}%（${num(r.n)} 笔）`;
+        } } }
+      }),
+      scales: axes("A 段搜出的胜率（%）", "B 段实际胜率（%）", dom)
+    })
+  });
+
+  document.getElementById("newRules").textContent = num(c.n_rules);
+  document.getElementById("newShown").textContent = num(c.points.length);
+
+  const shareUp = B.filter((v, i) => v >= A[i]).length / B.length;
+  const shareBe = B.filter(v => v >= BE).length / B.length;
+  const surv = c.hi_n ? (c.hi_survive / c.hi_n * 100).toFixed(1) : "—";
+  const bandSurv = c.band_n ? (c.band_survive / c.band_n * 100).toFixed(1) : "—";
+  document.getElementById("noteNew").innerHTML =
+    `横轴 <b>${Math.min(...A).toFixed(1)}% – ${Math.max(...A).toFixed(1)}%</b>，铺满了整个空间，这才是全部规则长什么样。
+     整体 B ≥ A 的占 <b>${pct(shareUp)}</b>（接近一半，说明没有系统性崩塌），仍在保本线以上的占 <b>${pct(shareBe)}</b>。<br>
+     58–60% 这一档共 <b>${num(c.band_n)}</b> 条，B 段还 ≥58% 的只有 <b>${c.band_survive} 条（${bandSurv}%）</b>；
+     放到 ≥58% 全档看：<b>${num(c.hi_n)}</b> 条 → <b>${c.hi_survive} 条（${surv}%）</b>，
+     中位数从 ${c.hi_median_a.toFixed(2)}% 掉到 <b>${c.hi_median_b.toFixed(2)}%</b> —— 越靠右上角越可疑。<br>
+     A 段最优：${ba.a.toFixed(1)}%（${ba.rule} @${ba.m.toFixed(2)}，${ba.side === "long" ? "多" : "空"}，${num(ba.n)} 笔）
+     → B 段 ${ba.b.toFixed(1)}%，同样掉到保本线以下。`;
+}
+
+function renderBoth() {
+  const o = D.data[cur].old, n = D.data[cur].new;
+  const oldPts = o.points.map(p => ({ x: p[0], y: p[1], n: p[2], rule: p[3] }));
+  const newPts = n.points.map(p => ({ x: p.a, y: p.b, n: p.n, rule: p.rule + " @" + p.m.toFixed(2) }));
+  mk("cBoth", {
+    type: "scatter",
+    plugins: [anno({ band: [58, 60] })],
+    data: { datasets: [
+      { label: "上一版（A 段前 900）", data: oldPts, backgroundColor: "rgba(150,148,140,.55)",
+        pointRadius: 2.4, pointHoverRadius: 4, pointBorderWidth: 0 },
+      { label: "这一版（均匀抽 1,400）", data: newPts, backgroundColor: "rgba(24,95,165,.22)",
+        pointRadius: 2.2, pointHoverRadius: 4, pointBorderWidth: 0 },
+      ...refLines(DOM)
+    ]},
+    options: Object.assign({}, tooltipBase, {
+      plugins: Object.assign({}, tooltipBase.plugins, {
+        tooltip: { callbacks: { label: c2 => c2.raw.rule
+          ? `${c2.raw.rule}　A ${c2.raw.x.toFixed(1)}% → B ${c2.raw.y.toFixed(1)}%（${num(c2.raw.n)} 笔）`
+          : c2.dataset.label } }
+      }),
+      scales: axes("A 段搜出的胜率（%）", "B 段实际胜率（%）", DOM)
+    })
+  });
+
+  const oa = o.points.map(p => p[0]);
+  document.getElementById("noteBoth").innerHTML =
+    `灰色那团整块挤在右上 —— 它<b>不是</b>最优秀的那一小撮，而是被人为截断的结果：横轴起点就是
+     ${Math.min(...oa).toFixed(1)}%，A 段 52% 以下的规则一条都没画。
+     蓝色那团铺满整个画布，右下角（A 高 B 低）大量点位才是"搜索过拟合"的真实样子。<br>
+     两版 <b>B 段中位数几乎相同</b>（${med(o.points.map(p => p[1])).toFixed(2)}% vs
+     ${med(n.points.map(p => p.b)).toFixed(2)}%），差的是 A 段中位数（
+     ${med(oa).toFixed(2)}% vs ${med(n.points.map(p => p.a)).toFixed(2)}%）——
+     这一条直接说明：<b>两张图的区别只在"横轴被截到哪"</b>，不在底层数据。<br>
+     <span style="color:#9A9A95">这张图才用统一大轴（${DOM[0]}%–${DOM[1]}%）；图一、图二各自铺满自己的范围，所以点看着更大更散。</span>`;
+}
+
+function renderTable() {
+  const o = D.data[cur].old, n = D.data[cur].new;
+  const A = n.points.map(p => p.a), B = n.points.map(p => p.b);
+  const oA = o.points.map(p => p[0]), oB = o.points.map(p => p[1]);
+  const rows = [
+    ["规则空间", "23 条件 ×（单 + 两两组合）= 276 种 × 7 档门槛 × 不拆方向", "同 276 种 × 6 档门槛 × 做多/做空两个方向"],
+    ["门槛档位", "0.00 / 0.02 / 0.04 / 0.06 / 0.08 / 0.10 / 0.12", "0.02 / 0.04 / 0.06 / 0.08 / 0.10 / 0.12"],
+    ["最小样本", "A 段 ≥ 200 笔，B 段 ≥ 30 笔", "A 段 ≥ 50 笔，B 段 ≥ 50 笔"],
+    ["A / B 切点", `固定 ${o.split}`, "样本时间中点 2025-07-31"],
+    ["A 段区间", `${o.a_range[0]} → ${o.a_range[1]}`, `${o.a_range[0]} → 2025-07-31`],
+    ["B 段区间", `${o.b_range[0]} → ${o.b_range[1]}`, "2025-08-01 → 2026-10-31"],
+    ["通过筛选的规则数", `${num(o.n_rules)} 条`, `${num(n.n_rules)} 条`],
+    ["画出来的点数",
+     `<b>${num(o.n_shown)}</b> 条 —— 只取 A 段胜率前 900（有偏）`,
+     `<b>${num(n.n_shown)}</b> 条 —— 固定种子均匀抽样（无偏）`],
+    ["点的横轴范围", `${Math.min(...oA).toFixed(1)}% – ${Math.max(...oA).toFixed(1)}%`,
+     `${Math.min(...A).toFixed(1)}% – ${Math.max(...A).toFixed(1)}%`],
+    ["A 中位数 → B 中位数", `${med(oA).toFixed(2)}% → ${med(oB).toFixed(2)}%`,
+     `${med(A).toFixed(2)}% → ${med(B).toFixed(2)}%`],
+    ["B ≥ A 的比例", `${pct(oB.filter((v, i) => v >= oA[i]).length / oB.length)}（截断所致）`,
+     `${pct(B.filter((v, i) => v >= A[i]).length / B.length)}（真实水平）`],
+    ["A ≥ 58% 的存活", `${o.band_n} 条落入 58–60%，活下 ${o.band_survive} 条`,
+     `${num(n.hi_n)} 条 ≥58%，活下 ${n.hi_survive} 条（${(n.hi_survive / n.hi_n * 100).toFixed(1)}%）`]
+  ];
+  document.getElementById("cmp").innerHTML = rows.map(r =>
+    `<tr><td>${r[0]}</td><td class="n">${r[1]}</td><td class="n">${r[2]}</td></tr>`).join("");
+}
+
+function renderChips() {
+  const o = D.data[cur].old, n = D.data[cur].new;
+  document.getElementById("chips").innerHTML = [
+    `标的 <b>${cur.replace("USDT", "")}</b>`,
+    `周期 <b>30 分钟</b>`,
+    `赔付 <b>${M.payout.toFixed(2)}</b>`,
+    `保本线 <b>${BE.toFixed(2)}%</b>`,
+    `上一版 <b>${num(o.n_rules)} 条搜出 / 画 ${num(o.n_shown)}</b>`,
+    `这一版 <b>${num(n.n_rules)} 条 / 画 ${num(n.n_shown)}</b>`
+  ].map(t => `<span class="chip">${t}</span>`).join("");
+}
+
+function renderEnd() {
+  const n = D.data[cur].new;
+  const surv = n.hi_n ? (n.hi_survive / n.hi_n * 100).toFixed(1) : "—";
+  document.getElementById("noteEnd").innerHTML =
+    `一句话总结：<b>上一版证明了"最高的那批会掉下来"，这一版才回答了"整个空间长什么样"</b>。
+     前者只画了 A 段前 900 名，横轴被截在 ${Math.min(...D.data[cur].old.points.map(p => p[0])).toFixed(1)}% 以上，
+     所以看着像全面失效；后者铺满 35%–65%，才看得出来整体衰减只有一半、
+     但 A ≥ 58% 那一档只剩 <b>${surv}%</b> 活下来。<br>
+     真正能拿去用的，不是散点里最靠上的那个点，而是<b>同一区角落里、B 段仍站得住、且样本量足够</b>的那一小片。`;
+  const st = document.getElementById("survTxt");
+  if (st) st.textContent = surv + "%";
+}
+
+function renderAll() {
+  renderChips(); renderOld(); renderNew(); renderBoth(); renderTable(); renderEnd();
+}
+
+// tabs
+document.getElementById("tabs").innerHTML = D.symbols.map((s, i) =>
+  `<button class="tab${i === 0 ? " on" : ""}" data-s="${s}">${s.replace("USDT", "")}</button>`).join("");
+document.getElementById("tabs").addEventListener("click", e => {
+  const b = e.target.closest(".tab");
+  if (!b) return;
+  cur = b.dataset.s;
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t === b));
+  renderAll();
+});
+
+document.getElementById("fPayout").textContent = M.payout.toFixed(2);
+document.getElementById("fBe").textContent = BE.toFixed(2) + "%";
+
+renderAll();
+let rz;
+window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(renderAll, 180); });
+</script>
+</body>
+</html>

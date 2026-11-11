@@ -1,0 +1,25 @@
+# ===== 数据与缓存（体积大；首次运行自动从币安官方数据站下载） =====
+data/
+out/
+
+# ===== 部署目录（含服务器凭据与 webhook key，绝不入库） =====
+.deploy/
+
+# ===== Python =====
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+
+# ===== 运行时状态（本地实验产生） =====
+st.json
+*.log
+web/records*.json
+web/records.json.bak
+live/strategy_log.csv
+
+# ===== 系统 =====
+.DS_Store
+Thumbs.db
